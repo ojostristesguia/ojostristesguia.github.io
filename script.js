@@ -27,17 +27,6 @@ if (SUPPORT_URL) {
   supportNote.textContent = 'El botón de donación se activará cuando el autor agregue su enlace.';
 }
 
-// Los navegadores internos de Instagram, Facebook y TikTok no tienen gestor de
-// descargas: no pueden guardar archivos por sí mismos. Al tocar un enlace con
-// `download`, la app pide permiso para abrir el navegador del teléfono; ahí el
-// PDF se descarga directo porque GitHub Releases lo sirve como adjunto
-// (Content-Disposition: attachment). Sin aceptar ese permiso no hay descarga
-// posible dentro de la app.
-const inAppBrowser = /Instagram|FBAN|FBAV|FB_IAB|TikTok|BytedanceWebview/i.test(navigator.userAgent);
-if (inAppBrowser) {
-  document.querySelectorAll('.inapp-hint').forEach((el) => { el.hidden = false; });
-}
-
 if (typeof pdfjsLib === 'undefined') {
   statusEl.textContent = 'No se pudo cargar el visor. Revisa tu conexión o descarga el PDF.';
 } else {
