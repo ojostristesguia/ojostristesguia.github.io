@@ -337,6 +337,16 @@ body.reader-locked { overflow: hidden; }
   font-size: 0.85rem;
 }
 
+.inapp-hint {
+  max-width: 460px;
+  margin: 14px auto 0;
+  color: #f5b83d;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: center;
+}
+.download p.inapp-hint { margin-bottom: 0; }
+
 /* Pie */
 .footer {
   border-top: 1px solid var(--line);

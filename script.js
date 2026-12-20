@@ -27,6 +27,19 @@ if (SUPPORT_URL) {
   supportNote.textContent = 'El botón de donación se activará cuando el autor agregue su enlace.';
 }
 
+// Los navegadores internos de Instagram, Facebook y TikTok no pueden guardar
+// archivos: al pedir una descarga solo ofrecen abrir el navegador del teléfono.
+// Ahí mostramos el aviso y el botón dispara esa apertura externa, donde el PDF
+// sí se descarga (GitHub Releases lo sirve como adjunto).
+const inAppBrowser = /Instagram|FBAN|FBAV|FB_IAB|TikTok|BytedanceWebview/i.test(navigator.userAgent);
+if (inAppBrowser) {
+  document.querySelectorAll('.inapp-hint').forEach((el) => { el.hidden = false; });
+  document.querySelectorAll('a[download]').forEach((link) => {
+    link.target = '_blank';
+    link.rel = 'noopener';
+  });
+}
+
 if (typeof pdfjsLib === 'undefined') {
   statusEl.textContent = 'No se pudo cargar el visor. Revisa tu conexión o descarga el PDF.';
 } else {
