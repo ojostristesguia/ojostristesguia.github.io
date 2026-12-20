@@ -239,6 +239,15 @@ if (typeof pdfjsLib === 'undefined') {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') scrollByPage(1);
   });
 
+  // Si la página pasa a segundo plano (por ejemplo, al abrirse el navegador
+  // para descargar) o vuelve del historial, salir de pantalla completa para
+  // no encontrarse el lector abierto al regresar.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) setReaderFullscreen(false);
+  });
+  window.addEventListener('pagehide', () => setReaderFullscreen(false));
+  window.addEventListener('pageshow', () => setReaderFullscreen(false));
+
   let resizeTimer = null;
   window.addEventListener('resize', () => {
     if (!pdfDoc) return;
