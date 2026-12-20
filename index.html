@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ojos Tristes Guía — Drácula Monroe</title>
+  <meta name="description" content="Ojos Tristes Guía: un manual de sabiduría para mejorar la salud mental, de Drácula Monroe. Léelo en línea o descárgalo gratis.">
+  <link rel="icon" type="image/webp" href="logo.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <header class="hero">
+    <img class="hero__logo" src="logo.webp" alt="Logo de Ojos Tristes" width="150" height="152">
+    <h1 class="hero__title">Ojos Tristes Guía</h1>
+    <p class="hero__subtitle">Un manual de sabiduría para mejorar la salud mental</p>
+    <p class="hero__author">Drácula Monroe</p>
+    <p class="hero__quote">«La realidad, es que tu realidad es única»</p>
+    <div class="hero__actions">
+      <a class="btn btn--red" href="#leer">Leer en línea</a>
+      <a class="btn btn--line" href="libro.pdf" download="Ojos Tristes - Dracula Monroe.pdf">Descargar PDF gratis</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="reader" id="leer" aria-label="Visor del libro">
+      <div class="reader__top">
+        <h2 class="reader__heading">Lectura en línea</h2>
+        <div class="reader__tools">
+          <button class="tool" id="zoomOut" type="button" aria-label="Reducir zoom" title="Reducir zoom">−</button>
+          <span class="tool__zoom" id="zoomLabel">100%</span>
+          <button class="tool" id="zoomIn" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
+        </div>
+      </div>
+
+      <div class="reader__stage">
+        <button class="nav nav--prev" id="prevBtn" type="button" aria-label="Desplazar hacia arriba" title="Desplazar hacia arriba">‹</button>
+        <div class="reader__viewport" id="viewport">
+          <div class="reader__pages" id="pages">
+            <div class="reader__status" id="status">Cargando el libro…</div>
+          </div>
+        </div>
+        <button class="nav nav--next" id="nextBtn" type="button" aria-label="Desplazar hacia abajo" title="Desplazar hacia abajo">›</button>
+      </div>
+
+      <div class="progress"><div class="progress__fill" id="progressFill"></div></div>
+      <p class="reader__pager">Página <span id="pageNow">1</span> de <span id="pageTotal">–</span></p>
+    </section>
+
+    <section class="download">
+      <h2>Descárgalo completo y gratis</h2>
+      <p>El PDF original, sin registros ni pagos. Para leerlo donde quieras.</p>
+      <a class="btn btn--red" href="libro.pdf" download="Ojos Tristes - Dracula Monroe.pdf">Descargar Ojos Tristes (PDF)</a>
+    </section>
+
+    <section class="support" id="apoyar">
+      <h2>¿Te sirvió el libro?</h2>
+      <p>Es libre y gratuito. Si quieres, puedes apoyar al autor con una donación voluntaria.</p>
+      <a class="btn btn--red" id="supportBtn" href="#" target="_blank" rel="noopener" hidden>Apoyar con una donación</a>
+      <p class="support__note" id="supportNote"></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <img class="footer__logo" src="logo.webp" alt="" width="44" height="45">
+    <p>© Drácula Monroe, 2025. Todos los derechos reservados.</p>
+    <p>Ojos Tristes, una marca hecha para impactar y revolucionar la educación.</p>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
