@@ -162,6 +162,10 @@ h2 {
 }
 
 .tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -176,6 +180,13 @@ h2 {
 .tool:hover { border-color: var(--red); background: var(--card); }
 
 .tool:disabled { opacity: 0.35; cursor: default; }
+
+.tool--fs .icon-exit { display: none; }
+.reader.is-fullscreen .tool--fs .icon-enter { display: none; }
+.reader.is-fullscreen .tool--fs .icon-exit { display: inline; }
+
+.tool--exit { display: none; }
+.reader.is-fullscreen .tool--exit { display: inline-flex; }
 
 .tool__zoom {
   min-width: 52px;
@@ -271,6 +282,38 @@ h2 {
   transition: width 0.25s ease;
 }
 
+/* Lector en pantalla completa */
+body.reader-locked { overflow: hidden; }
+
+.reader.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  margin: 0;
+  padding: 16px;
+  overflow: hidden;
+  background: #000;
+}
+
+.reader.is-fullscreen .reader__heading { display: none; }
+.reader.is-fullscreen .reader__top { justify-content: space-between; margin-bottom: 10px; }
+.reader.is-fullscreen .reader__stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.reader.is-fullscreen .reader__viewport {
+  height: auto;
+  min-height: 0;
+}
+.reader.is-fullscreen .nav { align-self: center; }
+
 /* Descarga y apoyo */
 .download,
 .support {
@@ -361,6 +404,18 @@ h2 {
   }
   .nav--prev { grid-column: 1; grid-row: 2; }
   .nav--next { grid-column: 2; grid-row: 2; }
+
+  .reader.is-fullscreen { padding: 10px 10px 8px; }
+  .reader.is-fullscreen .reader__top {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .reader.is-fullscreen .reader__stage {
+    align-items: stretch;
+    grid-template-rows: 1fr auto;
+  }
+  .reader.is-fullscreen .reader__viewport { height: auto; }
 
   .download, .support { padding: 36px 18px; border-radius: 16px; margin-bottom: 30px; }
   .footer { padding: 30px 20px 40px; }

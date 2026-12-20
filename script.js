@@ -2,38 +2,8 @@
 const SUPPORT_URL = '';
 
 const PDF_URL = 'libro.pdf';
-const DOWNLOAD_FILENAME = 'Ojos Tristes - Dracula Monroe.pdf';
 
-// Descarga forzada: convierte el PDF en archivo y dispara la descarga directa.
-document.querySelectorAll('a[download]').forEach((link) => {
-  link.addEventListener('click', async (e) => {
-    e.preventDefault();
-    const label = link.textContent;
-    link.setAttribute('aria-busy', 'true');
-    link.textContent = 'Descargando…';
-    try {
-      const res = await fetch(link.getAttribute('href'));
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = DOWNLOAD_FILENAME;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 15000);
-      link.textContent = 'Descarga iniciada';
-      setTimeout(() => { link.textContent = label; }, 2500);
-    } catch {
-      link.textContent = label;
-      window.open(link.getAttribute('href'), '_blank');
-    } finally {
-      link.removeAttribute('aria-busy');
-    }
-  });
-});
-
+const readerEl = document.getElementById('leer');
 const viewport = document.getElementById('viewport');
 const pagesEl = document.getElementById('pages');
 const statusEl = document.getElementById('status');
@@ -44,6 +14,8 @@ const nextBtn = document.getElementById('nextBtn');
 const zoomIn = document.getElementById('zoomIn');
 const zoomOut = document.getElementById('zoomOut');
 const zoomLabel = document.getElementById('zoomLabel');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
+const fsExitBtn = document.getElementById('fsExitBtn');
 const progressFill = document.getElementById('progressFill');
 const supportBtn = document.getElementById('supportBtn');
 const supportNote = document.getElementById('supportNote');
@@ -136,8 +108,15 @@ if (typeof pdfjsLib === 'undefined') {
   function layout() {
     const style = getComputedStyle(viewport);
     const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
     const available = Math.max(viewport.clientWidth - padX, 220);
-    const cssWidth = Math.floor(available * zoom);
+    let baseWidth = available;
+    // En pantalla completa la hoja se ajusta también al alto, para que entre entera.
+    if (readerEl.classList.contains('is-fullscreen') && pages.length) {
+      const availableH = Math.max(viewport.clientHeight - padY, 160);
+      baseWidth = Math.min(available, availableH / pages[0].ratio);
+    }
+    const cssWidth = Math.floor(baseWidth * zoom);
     const changed = cssWidth !== lastLayoutWidth;
     if (!changed) return false;
     currentCssWidth = cssWidth;
@@ -228,8 +207,34 @@ if (typeof pdfjsLib === 'undefined') {
 
   viewport.addEventListener('scroll', updateScrollUI, { passive: true });
 
+  // Pantalla completa de lectura: modo inmersivo dentro de la misma página.
+  // El lector ocupa toda la ventana sin salir de la página; se sale con el
+  // botón de minimizar, el botón de pantalla completa o la tecla Escape.
+  function setReaderFullscreen(on) {
+    if (readerEl.classList.contains('is-fullscreen') === on) return;
+    readerEl.classList.toggle('is-fullscreen', on);
+    document.body.classList.toggle('reader-locked', on);
+    const label = on ? 'Salir de pantalla completa' : 'Pantalla completa';
+    fullscreenBtn.setAttribute('aria-label', label);
+    fullscreenBtn.title = label;
+    lastLayoutWidth = -1;
+    requestAnimationFrame(() => {
+      if (layout()) renderVisible();
+      updateScrollUI();
+    });
+  }
+
+  fullscreenBtn.addEventListener('click', () => {
+    setReaderFullscreen(!readerEl.classList.contains('is-fullscreen'));
+  });
+  fsExitBtn.addEventListener('click', () => setReaderFullscreen(false));
+
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea')) return;
+    if (e.key === 'Escape' && readerEl.classList.contains('is-fullscreen')) {
+      setReaderFullscreen(false);
+      return;
+    }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') scrollByPage(-1);
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') scrollByPage(1);
   });
