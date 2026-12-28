@@ -1,83 +1,50 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ojos Tristes Guía — Drácula Monroe</title>
-  <meta name="description" content="Ojos Tristes Guía: un manual de sabiduría para mejorar la salud mental, de Drácula Monroe. Léelo en línea o descárgalo gratis.">
-  <link rel="icon" type="image/webp" href="logo.webp">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4">
-</head>
-<body>
-
-  <header class="hero">
-    <img class="hero__logo" src="logo.webp" alt="Logo de Ojos Tristes" width="150" height="152">
-    <h1 class="hero__title">Ojos Tristes Guía</h1>
-    <p class="hero__subtitle">Un manual de sabiduría para mejorar la salud mental</p>
-    <p class="hero__author">Drácula Monroe</p>
-    <p class="hero__quote">«La realidad, es que tu realidad es única»</p>
-    <div class="hero__actions">
-      <a class="btn btn--red" href="#leer">Leer en línea</a>
-      <a class="btn btn--line" href="https://github.com/ojostristesguia/ojostristesguia.github.io/releases/download/v1.0/Ojos-Tristes-Guia-Dracula-Monroe.pdf">Descargar PDF gratis</a>
-    </div>
-  </header>
-
-  <main>
-    <section class="reader" id="leer" aria-label="Visor del libro">
-      <div class="reader__top">
-        <button class="tool tool--exit" id="fsExitBtn" type="button" aria-label="Salir de pantalla completa" title="Salir de pantalla completa">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M20 15h-5v5"/><path d="M4 15h5v5"/></svg>
-        </button>
-        <h2 class="reader__heading">Lectura en línea</h2>
-        <div class="reader__tools">
-          <button class="tool" id="zoomOut" type="button" aria-label="Reducir zoom" title="Reducir zoom">−</button>
-          <span class="tool__zoom" id="zoomLabel">100%</span>
-          <button class="tool" id="zoomIn" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
-          <button class="tool tool--fs" id="fullscreenBtn" type="button" aria-label="Pantalla completa" title="Pantalla completa">
-            <svg class="icon-enter" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/></svg>
-            <svg class="icon-exit" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M20 15h-5v5"/><path d="M4 15h5v5"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="reader__stage">
-        <button class="nav nav--prev" id="prevBtn" type="button" aria-label="Desplazar hacia arriba" title="Desplazar hacia arriba">‹</button>
-        <div class="reader__viewport" id="viewport">
-          <div class="reader__pages" id="pages">
-            <div class="reader__status" id="status">Cargando el libro…</div>
-          </div>
-        </div>
-        <button class="nav nav--next" id="nextBtn" type="button" aria-label="Desplazar hacia abajo" title="Desplazar hacia abajo">›</button>
-      </div>
-
-      <div class="progress"><div class="progress__fill" id="progressFill"></div></div>
-      <p class="reader__pager">Página <span id="pageNow">1</span> de <span id="pageTotal">–</span></p>
-    </section>
-
-    <section class="download">
-      <h2>Descárgalo completo y gratis</h2>
-      <p>El PDF original, sin registros ni pagos. Para leerlo donde quieras.</p>
-      <a class="btn btn--red" href="https://github.com/ojostristesguia/ojostristesguia.github.io/releases/download/v1.0/Ojos-Tristes-Guia-Dracula-Monroe.pdf">Descargar Ojos Tristes (PDF)</a>
-    </section>
-
-    <section class="support" id="apoyar">
-      <h2>¿Te sirvió el libro?</h2>
-      <p>Es libre y gratuito. Si quieres, puedes apoyar al autor con una donación voluntaria.</p>
-      <a class="btn btn--red" id="supportBtn" href="#" target="_blank" rel="noopener" hidden>Apoyar con una donación</a>
-      <p class="support__note" id="supportNote"></p>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <img class="footer__logo" src="logo.webp" alt="" width="44" height="45">
-    <p>© Drácula Monroe, 2025. Todos los derechos reservados.</p>
-    <p>Ojos Tristes, una marca hecha para impactar y revolucionar la educación.</p>
-  </footer>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="script.js?v=6"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ojos Tristes Guía — Drácula Monroe</title>
+    <meta
+      name="description"
+      content="Ojos Tristes Guía: un manual de sabiduría para mejorar la salud mental, de Drácula Monroe. Léelo en línea o descárgalo gratis."
+    />
+    <meta property="og:title" content="Ojos Tristes Guía — Drácula Monroe" />
+    <meta
+      property="og:description"
+      content="Un manual de sabiduría para mejorar la salud mental, de Drácula Monroe. Léelo en línea o descárgalo gratis."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/webp" href="/logo.webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="/assets/index-BbF56Nvq.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BbnpysFL.css">
+    <style>
+      .hero-actions { gap: 12px; }
+      @media (min-width: 640px) { .hero-actions { flex-direction: row; gap: 14px; } }
+      .hero-download {
+        position: relative; z-index: 10;
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 13px 32px; border-radius: 999px;
+        border: 1px solid var(--color-line);
+        background: rgba(10, 10, 10, 0.78);
+        color: var(--color-text); font-weight: 600; font-size: 0.95rem; text-decoration: none;
+        transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+      }
+      .hero-download:hover, .hero-download:focus-visible {
+        border-color: var(--color-red-bright); color: var(--color-red-bright);
+        transform: translateY(-2px); background: rgba(20, 20, 20, 0.92);
+      }
+      @media (max-width: 640px) and (max-height: 700px) { .hero-actions { margin-top: 16px; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  </body>
 </html>
