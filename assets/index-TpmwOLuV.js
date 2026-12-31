@@ -11153,7 +11153,7 @@ var require_react_dom_client_production = /* @__PURE__ */ __commonJSMin(((export
 		return new ReactDOMRoot(options);
 	};
 }));
-// src/config/site.ts
+// node_modules/lenis/dist/lenis.mjs
 var import_client = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	function checkDCE() {
 		if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") return;
@@ -11166,6 +11166,1347 @@ var import_client = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	checkDCE();
 	module.exports = require_react_dom_client_production();
 })))();
+var version = "1.3.32";
+/**
+* Clamp a value between a minimum and maximum value
+*
+* @param min Minimum value
+* @param input Value to clamp
+* @param max Maximum value
+* @returns Clamped value
+*/
+function clamp(min, input, max) {
+	return Math.max(min, Math.min(input, max));
+}
+/**
+*  Linearly interpolate between two values using an amount (0 <= t <= 1)
+*
+* @param x First value
+* @param y Second value
+* @param t Amount to interpolate (0 <= t <= 1)
+* @returns Interpolated value
+*/
+function lerp(x, y, t) {
+	return (1 - t) * x + t * y;
+}
+/**
+* Damp a value over time using a damping factor
+* {@link http://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/}
+*
+* @param x Initial value
+* @param y Target value
+* @param lambda Damping factor
+* @param dt Time elapsed since the last update
+* @returns Damped value
+*/
+function damp(x, y, lambda, deltaTime) {
+	return lerp(x, y, 1 - Math.exp(-lambda * deltaTime));
+}
+/**
+* Calculate the modulo of the dividend and divisor while keeping the result within the same sign as the divisor
+* {@link https://anguscroll.com/just/just-modulo}
+*
+* @param n Dividend
+* @param d Divisor
+* @returns Modulo
+*/
+function modulo(n, d) {
+	return (n % d + d) % d;
+}
+var EPSILON = .05;
+/**
+* Animate class to handle value animations with lerping or easing
+*
+* @example
+* const animate = new Animate()
+* animate.fromTo(0, 100, { duration: 1, easing: (t) => t })
+* animate.advance(0.5) // 50
+*/
+var Animate = class {
+	isRunning = false;
+	value = 0;
+	from = 0;
+	to = 0;
+	currentTime = 0;
+	lerp;
+	duration;
+	easing;
+	onUpdate;
+	/**
+	* Advance the animation by the given delta time
+	*
+	* @param deltaTime - The time in seconds to advance the animation
+	*/
+	advance(deltaTime) {
+		if (!this.isRunning) return;
+		let completed = false;
+		if (this.duration && this.easing) {
+			this.currentTime += deltaTime;
+			const linearProgress = clamp(0, this.currentTime / this.duration, 1);
+			completed = linearProgress >= 1;
+			const easedProgress = completed ? 1 : this.easing(linearProgress);
+			this.value = this.from + (this.to - this.from) * easedProgress;
+		} else if (this.lerp) {
+			this.value = damp(this.value, this.to, this.lerp * 60, deltaTime);
+			if (Math.abs(this.to - this.value) < EPSILON) {
+				this.value = this.to;
+				completed = true;
+			}
+		} else {
+			this.value = this.to;
+			completed = true;
+		}
+		if (completed) this.stop();
+		this.onUpdate?.(this.value, completed);
+	}
+	/** Stop the animation */
+	stop() {
+		this.isRunning = false;
+	}
+	/**
+	* Set up the animation from a starting value to an ending value
+	* with optional parameters for lerping, duration, easing, and onUpdate callback
+	*
+	* @param from - The starting value
+	* @param to - The ending value
+	* @param options - Options for the animation
+	*/
+	fromTo(from, to, { lerp, duration, easing, onStart, onUpdate }) {
+		this.from = this.value = from;
+		this.to = to;
+		this.lerp = lerp;
+		this.duration = duration;
+		this.easing = easing;
+		this.currentTime = 0;
+		this.isRunning = true;
+		onStart?.();
+		this.onUpdate = onUpdate;
+	}
+};
+function debounce(callback, delay) {
+	let timer;
+	return function(...args) {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			timer = void 0;
+			callback.apply(this, args);
+		}, delay);
+	};
+}
+/**
+* Dimensions class to handle the size of the content and wrapper
+*
+* @example
+* const dimensions = new Dimensions(wrapper, content)
+* dimensions.on('resize', (e) => {
+*   console.log(e.width, e.height)
+* })
+*/
+var Dimensions = class {
+	wrapper;
+	content;
+	width = 0;
+	height = 0;
+	scrollHeight = 0;
+	scrollWidth = 0;
+	debouncedResize;
+	wrapperResizeObserver;
+	contentResizeObserver;
+	constructor(wrapper, content, { autoResize = true, debounce: debounceValue = 250 } = {}) {
+		this.wrapper = wrapper;
+		this.content = content;
+		if (autoResize) {
+			this.debouncedResize = debounce(this.resize, debounceValue);
+			if (this.wrapper instanceof Window) window.addEventListener("resize", this.debouncedResize);
+			else {
+				this.wrapperResizeObserver = new ResizeObserver(this.debouncedResize);
+				this.wrapperResizeObserver.observe(this.wrapper);
+			}
+			this.contentResizeObserver = new ResizeObserver(this.debouncedResize);
+			this.contentResizeObserver.observe(this.content);
+		}
+		this.resize();
+	}
+	destroy() {
+		this.wrapperResizeObserver?.disconnect();
+		this.contentResizeObserver?.disconnect();
+		if (this.wrapper === window && this.debouncedResize) window.removeEventListener("resize", this.debouncedResize);
+	}
+	resize = () => {
+		this.onWrapperResize();
+		this.onContentResize();
+	};
+	onWrapperResize = () => {
+		if (this.wrapper instanceof Window) {
+			this.width = window.innerWidth;
+			this.height = window.innerHeight;
+		} else {
+			this.width = this.wrapper.clientWidth;
+			this.height = this.wrapper.clientHeight;
+		}
+	};
+	onContentResize = () => {
+		if (this.wrapper instanceof Window) {
+			this.scrollHeight = this.content.scrollHeight;
+			this.scrollWidth = this.content.scrollWidth;
+		} else {
+			this.scrollHeight = this.wrapper.scrollHeight;
+			this.scrollWidth = this.wrapper.scrollWidth;
+		}
+	};
+	get limit() {
+		return {
+			x: this.scrollWidth - this.width,
+			y: this.scrollHeight - this.height
+		};
+	}
+};
+/**
+* Emitter class to handle events
+* @example
+* const emitter = new Emitter()
+* emitter.on('event', (data) => {
+*   console.log(data)
+* })
+* emitter.emit('event', 'data')
+*/
+var Emitter = class {
+	events = {};
+	/**
+	* Emit an event with the given data
+	* @param event Event name
+	* @param args Data to pass to the event handlers
+	*/
+	emit(event, ...args) {
+		const callbacks = this.events[event] || [];
+		for (let i = 0, length = callbacks.length; i < length; i++) callbacks[i]?.(...args);
+	}
+	/**
+	* Add a callback to the event
+	* @param event Event name
+	* @param cb Callback function
+	* @returns Unsubscribe function
+	*/
+	on(event, cb) {
+		if (this.events[event]) this.events[event].push(cb);
+		else this.events[event] = [cb];
+		return () => {
+			this.events[event] = this.events[event]?.filter((i) => cb !== i);
+		};
+	}
+	/**
+	* Remove a callback from the event
+	* @param event Event name
+	* @param callback Callback function
+	*/
+	off(event, callback) {
+		this.events[event] = this.events[event]?.filter((i) => callback !== i);
+	}
+	/**
+	* Remove all event listeners and clean up
+	*/
+	destroy() {
+		this.events = {};
+	}
+};
+var LINE = 40;
+var PAGE = .875;
+var PRESSABLE_INPUTS = /* @__PURE__ */ new Set([
+	"button",
+	"checkbox",
+	"image",
+	"reset",
+	"submit"
+]);
+/** Whether the focused element uses the key itself instead of scrolling. */
+function usesKey(element, key) {
+	if (!(element instanceof HTMLElement)) return false;
+	if (element.matches("button, summary") || element instanceof HTMLInputElement && PRESSABLE_INPUTS.has(element.type)) return key === " ";
+	return element.isContentEditable || element.matches("input, textarea, select, video, audio, embed, object") || element.localName.includes("-") && !element.shadowRoot;
+}
+/**
+* The deltas a key scrolls by, as a wheel would send them, or `undefined` for
+* a key that does not scroll.
+*
+* @param viewport Size of the viewport along the scroll axis
+* @param scroll Where the scroll is heading
+* @param limit The maximum scroll value
+*/
+function getKeyDelta({ key, shiftKey }, viewport, scroll, limit) {
+	if (shiftKey && key !== " ") return;
+	const page = viewport * PAGE;
+	if (key === "ArrowUp") return {
+		deltaX: 0,
+		deltaY: -40
+	};
+	if (key === "ArrowDown") return {
+		deltaX: 0,
+		deltaY: LINE
+	};
+	if (key === "ArrowLeft") return {
+		deltaX: -40,
+		deltaY: 0
+	};
+	if (key === "ArrowRight") return {
+		deltaX: LINE,
+		deltaY: 0
+	};
+	if (key === "PageUp") return {
+		deltaX: 0,
+		deltaY: -page
+	};
+	if (key === "PageDown") return {
+		deltaX: 0,
+		deltaY: page
+	};
+	if (key === " ") return {
+		deltaX: 0,
+		deltaY: shiftKey ? -page : page
+	};
+	if (key === "Home") return {
+		deltaX: 0,
+		deltaY: -scroll
+	};
+	if (key === "End") return {
+		deltaX: 0,
+		deltaY: limit - scroll
+	};
+}
+var LINE_HEIGHT = 100 / 6;
+var listenerOptions = { passive: false };
+function getDeltaMultiplier(deltaMode, size) {
+	if (deltaMode === 1) return LINE_HEIGHT;
+	if (deltaMode === 2) return size;
+	return 1;
+}
+var VirtualScroll = class {
+	element;
+	options;
+	touchStart = {
+		x: 0,
+		y: 0
+	};
+	lastDelta = {
+		x: 0,
+		y: 0
+	};
+	window = {
+		width: 0,
+		height: 0
+	};
+	emitter = new Emitter();
+	constructor(element, options = {
+		wheelMultiplier: 1,
+		touchMultiplier: 1
+	}) {
+		this.element = element;
+		this.options = options;
+		window.addEventListener("resize", this.onWindowResize);
+		this.onWindowResize();
+		this.element.addEventListener("wheel", this.onWheel, listenerOptions);
+		this.element.addEventListener("touchstart", this.onTouchStart, listenerOptions);
+		this.element.addEventListener("touchmove", this.onTouchMove, listenerOptions);
+		this.element.addEventListener("touchend", this.onTouchEnd, listenerOptions);
+	}
+	/**
+	* Add an event listener for the given event and callback
+	*
+	* @param event Event name
+	* @param callback Callback function
+	*/
+	on(event, callback) {
+		return this.emitter.on(event, callback);
+	}
+	/** Remove all event listeners and clean up */
+	destroy() {
+		this.emitter.destroy();
+		window.removeEventListener("resize", this.onWindowResize);
+		this.element.removeEventListener("wheel", this.onWheel, listenerOptions);
+		this.element.removeEventListener("touchstart", this.onTouchStart, listenerOptions);
+		this.element.removeEventListener("touchmove", this.onTouchMove, listenerOptions);
+		this.element.removeEventListener("touchend", this.onTouchEnd, listenerOptions);
+	}
+	/**
+	* Event handler for 'touchstart' event
+	*
+	* @param event Touch event
+	*/
+	onTouchStart = (event) => {
+		const { clientX, clientY } = event.targetTouches ? event.targetTouches[0] : event;
+		this.touchStart.x = clientX;
+		this.touchStart.y = clientY;
+		this.lastDelta = {
+			x: 0,
+			y: 0
+		};
+		this.emitter.emit("scroll", {
+			deltaX: 0,
+			deltaY: 0,
+			event
+		});
+	};
+	/** Event handler for 'touchmove' event */
+	onTouchMove = (event) => {
+		const { clientX, clientY } = event.targetTouches ? event.targetTouches[0] : event;
+		const deltaX = -(clientX - this.touchStart.x) * this.options.touchMultiplier;
+		const deltaY = -(clientY - this.touchStart.y) * this.options.touchMultiplier;
+		this.touchStart.x = clientX;
+		this.touchStart.y = clientY;
+		this.lastDelta = {
+			x: deltaX,
+			y: deltaY
+		};
+		this.emitter.emit("scroll", {
+			deltaX,
+			deltaY,
+			event
+		});
+	};
+	onTouchEnd = (event) => {
+		this.emitter.emit("scroll", {
+			deltaX: this.lastDelta.x,
+			deltaY: this.lastDelta.y,
+			event
+		});
+	};
+	/** Event handler for 'wheel' event */
+	onWheel = (event) => {
+		const { deltaMode } = event;
+		let { deltaX, deltaY } = event;
+		const multiplierX = getDeltaMultiplier(deltaMode, this.window.width);
+		const multiplierY = getDeltaMultiplier(deltaMode, this.window.height);
+		deltaX *= multiplierX;
+		deltaY *= multiplierY;
+		deltaX *= this.options.wheelMultiplier;
+		deltaY *= this.options.wheelMultiplier;
+		this.emitter.emit("scroll", {
+			deltaX,
+			deltaY,
+			event
+		});
+	};
+	onWindowResize = () => {
+		this.window = {
+			width: window.innerWidth,
+			height: window.innerHeight
+		};
+	};
+};
+var defaultEasing = (t) => Math.min(1, 1.001 - 2 ** (-10 * t));
+var instancesRegistry = /* @__PURE__ */ new WeakMap();
+var Lenis = class Lenis {
+	_isScrolling = false;
+	_isStopped = false;
+	_isLocked = false;
+	_isManuallyLocked = false;
+	_preventNextNativeScrollEvent = false;
+	_resetVelocityTimeout = null;
+	_rafId = null;
+	_isDraggingSelection = false;
+	_pressedNode = null;
+	nestedInstances = /* @__PURE__ */ new Set();
+	_nestedSweepFrame = 0;
+	_adopter = null;
+	reducedMotionMediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+	/**
+	* Whether or not the user is touching the screen
+	*/
+	isTouching;
+	/**
+	* Whether or not the device is running iOS
+	*/
+	isIos;
+	/**
+	* The time in ms since the lenis instance was created
+	*/
+	time = 0;
+	/**
+	* User data that will be forwarded through the scroll event
+	*
+	* @example
+	* lenis.scrollTo(100, {
+	*   userData: {
+	*     foo: 'bar'
+	*   }
+	* })
+	*/
+	userData = {};
+	/**
+	* The last velocity of the scroll
+	*/
+	lastVelocity = 0;
+	/**
+	* The current velocity of the scroll
+	*/
+	velocity = 0;
+	/**
+	* The direction of the scroll
+	*/
+	direction = 0;
+	/**
+	* The options passed to the lenis instance
+	*/
+	options;
+	/**
+	* The target scroll value
+	*/
+	targetScroll;
+	/**
+	* The animated scroll value
+	*/
+	animatedScroll;
+	animate = new Animate();
+	emitter = new Emitter();
+	dimensions;
+	virtualScroll;
+	/**
+	* The Lenis instance mounted on `element`, created manually or adopted via
+	* `allowNestedScroll: 'smooth'`, if any
+	*
+	* @param element The wrapper element (use `document.documentElement` for the window instance)
+	*/
+	static get(element) {
+		return instancesRegistry.get(element);
+	}
+	constructor({ wrapper = window, content = document.documentElement, eventsTarget = wrapper, smoothWheel = true, syncTouch = false, syncTouchLerp = .075, touchInertiaExponent = 1.7, duration, easing, lerp = .1, infinite = false, orientation = "vertical", gestureOrientation = orientation === "horizontal" ? "both" : "vertical", touchMultiplier = 1, wheelMultiplier = 1, autoResize = true, prevent, virtualScroll, overscroll = true, autoRaf = false, anchors = false, autoToggle = false, allowNestedScroll = false, __experimental__naiveDimensions = false, naiveDimensions = __experimental__naiveDimensions, stopInertiaOnNavigate = false, respectReducedMotion = true, smoothKeyboard = false } = {}) {
+		window.lenisVersion = version;
+		if (!window.lenis) window.lenis = {};
+		window.lenis.version = version;
+		if (orientation === "horizontal") window.lenis.horizontal = true;
+		if (syncTouch === true) window.lenis.touch = true;
+		this.isIos = /(iPad|iPhone|iPod)/g.test(navigator.userAgent);
+		if (!wrapper || wrapper === document.documentElement) wrapper = window;
+		if (typeof duration === "number" && typeof easing !== "function") easing = defaultEasing;
+		else if (typeof easing === "function" && typeof duration !== "number") duration = 1;
+		this.options = {
+			wrapper,
+			content,
+			eventsTarget,
+			smoothWheel,
+			syncTouch,
+			syncTouchLerp,
+			touchInertiaExponent,
+			duration,
+			easing,
+			lerp,
+			infinite,
+			gestureOrientation,
+			orientation,
+			touchMultiplier,
+			wheelMultiplier,
+			autoResize,
+			prevent,
+			virtualScroll,
+			overscroll,
+			autoRaf,
+			anchors,
+			autoToggle,
+			allowNestedScroll,
+			naiveDimensions,
+			stopInertiaOnNavigate,
+			respectReducedMotion,
+			smoothKeyboard
+		};
+		this.dimensions = new Dimensions(wrapper, content, { autoResize });
+		this.updateClassName();
+		this.targetScroll = this.animatedScroll = this.actualScroll;
+		this.options.wrapper.addEventListener("scroll", this.onNativeScroll);
+		this.options.wrapper.addEventListener("scrollend", this.onScrollEnd, { capture: true });
+		if (this.options.anchors || this.options.stopInertiaOnNavigate) this.options.wrapper.addEventListener("click", this.onClick);
+		this.options.wrapper.addEventListener("pointerdown", this.onPointerDown);
+		this.virtualScroll = new VirtualScroll(eventsTarget, {
+			touchMultiplier,
+			wheelMultiplier
+		});
+		this.virtualScroll.on("scroll", this.onVirtualScroll);
+		if (this.options.smoothKeyboard) {
+			window.addEventListener("keydown", this.onKeyDown);
+			window.addEventListener("keydown", this.onKeyDownCapture, { capture: true });
+			window.addEventListener("pointerdown", this.onPress, { capture: true });
+		}
+		if (this.options.autoToggle) {
+			this.checkOverflow();
+			this.rootElement.addEventListener("transitionend", this.onTransitionEnd);
+		}
+		instancesRegistry.set(this.rootElement, this);
+	}
+	/**
+	* Destroy the lenis instance, remove all event listeners and clean up the class name
+	*/
+	destroy() {
+		for (const child of this.nestedInstances) child.destroy();
+		this.nestedInstances.clear();
+		if (instancesRegistry.get(this.rootElement) === this) instancesRegistry.delete(this.rootElement);
+		this.emitter.destroy();
+		if (this._resetVelocityTimeout !== null) {
+			clearTimeout(this._resetVelocityTimeout);
+			this._resetVelocityTimeout = null;
+		}
+		this.options.wrapper.removeEventListener("scroll", this.onNativeScroll);
+		this.options.wrapper.removeEventListener("scrollend", this.onScrollEnd, { capture: true });
+		this.options.wrapper.removeEventListener("pointerdown", this.onPointerDown);
+		if (this.options.anchors || this.options.stopInertiaOnNavigate) this.options.wrapper.removeEventListener("click", this.onClick);
+		if (this.options.smoothKeyboard) {
+			window.removeEventListener("keydown", this.onKeyDown);
+			window.removeEventListener("keydown", this.onKeyDownCapture, { capture: true });
+			window.removeEventListener("pointerdown", this.onPress, { capture: true });
+		}
+		if (this.options.autoToggle) this.rootElement.removeEventListener("transitionend", this.onTransitionEnd);
+		this.virtualScroll.destroy();
+		this.dimensions.destroy();
+		this.cleanUpClassName();
+		if (this._rafId) cancelAnimationFrame(this._rafId);
+	}
+	on(event, callback) {
+		return this.emitter.on(event, callback);
+	}
+	off(event, callback) {
+		return this.emitter.off(event, callback);
+	}
+	onScrollEnd = (e) => {
+		if (!(e instanceof CustomEvent)) {
+			if (this.isScrolling === "smooth" || this.isScrolling === false) e.stopPropagation();
+		}
+	};
+	dispatchScrollendEvent = () => {
+		this.options.wrapper.dispatchEvent(new CustomEvent("scrollend", {
+			bubbles: this.options.wrapper === window,
+			detail: { lenisScrollEnd: true }
+		}));
+	};
+	get overflow() {
+		const property = this.isHorizontal ? "overflow-x" : "overflow-y";
+		return getComputedStyle(this.rootElement)[property];
+	}
+	checkOverflow() {
+		if (["hidden", "clip"].includes(this.overflow)) this.internalStop();
+		else this.internalStart();
+	}
+	onTransitionEnd = (event) => {
+		if (event.propertyName?.includes("overflow") && event.target === this.rootElement) this.checkOverflow();
+	};
+	setScroll(scroll) {
+		if (this.isHorizontal) this.options.wrapper.scrollTo({
+			left: scroll,
+			behavior: "instant"
+		});
+		else this.options.wrapper.scrollTo({
+			top: scroll,
+			behavior: "instant"
+		});
+	}
+	onClick = (event) => {
+		const linkElementsUrls = event.composedPath().flatMap((node) => {
+			if (!(node instanceof HTMLAnchorElement && node.href)) return [];
+			try {
+				return [new URL(node.href)];
+			} catch {
+				return [];
+			}
+		});
+		const currentUrl = new URL(window.location.href);
+		if (this.options.anchors) {
+			const anchorElementUrl = linkElementsUrls.find((targetUrl) => currentUrl.host === targetUrl.host && currentUrl.pathname === targetUrl.pathname && targetUrl.hash);
+			if (anchorElementUrl) {
+				const options = typeof this.options.anchors === "object" && this.options.anchors ? this.options.anchors : void 0;
+				const { hash } = anchorElementUrl;
+				const target = document.getElementById(hash.slice(1)) ? hash : hash.replace(/(?:%[\da-f]{2})+/gi, (sequence) => {
+					try {
+						return decodeURIComponent(sequence);
+					} catch {
+						return sequence;
+					}
+				});
+				this.scrollTo(target, options);
+				return;
+			}
+		}
+		if (this.options.stopInertiaOnNavigate) {
+			if (linkElementsUrls.some((targetUrl) => currentUrl.host === targetUrl.host && currentUrl.pathname !== targetUrl.pathname)) {
+				this.internalReset();
+				return;
+			}
+		}
+	};
+	onPointerDown = (event) => {
+		if (event.button === 1) this.internalReset();
+	};
+	onPress = (event) => {
+		if (event.target instanceof Node) this._pressedNode = new WeakRef(event.target);
+	};
+	onKeyDownCapture = () => {
+		window.removeEventListener("keydown", this.onKeyDown);
+		window.addEventListener("keydown", this.onKeyDown);
+	};
+	onKeyDown = (event) => {
+		if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+		let composedPath = event.composedPath();
+		if (usesKey(composedPath[0], event.key)) return;
+		const pressedNode = this._pressedNode?.deref();
+		if (composedPath[0] === document.body && pressedNode?.isConnected) {
+			composedPath = [];
+			for (let node = pressedNode; node; node = node.parentNode ?? node.host ?? null) composedPath.push(node);
+		}
+		if (!composedPath.includes(this.rootElement)) return;
+		if (this.prefersReducedMotion) return;
+		const delta = getKeyDelta(event, this.isHorizontal ? this.dimensions.width : this.dimensions.height, this.options.infinite ? modulo(this.targetScroll, this.limit) : this.targetScroll, this.limit);
+		if (!delta) return;
+		this.onVirtualScroll({
+			...delta,
+			event
+		}, composedPath);
+	};
+	isTouchOnSelectionHandle(event) {
+		const selection = window.getSelection();
+		if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+		const touch = event.targetTouches[0] ?? event.changedTouches[0];
+		if (!touch) return false;
+		const rects = selection.getRangeAt(0).getClientRects();
+		if (rects.length === 0) return false;
+		const first = rects[0];
+		const last = rects[rects.length - 1];
+		const HANDLE_RADIUS = 40;
+		const nearStart = Math.hypot(touch.clientX - first.left, touch.clientY - first.top) <= HANDLE_RADIUS;
+		const nearEnd = Math.hypot(touch.clientX - last.right, touch.clientY - last.bottom) <= HANDLE_RADIUS;
+		return nearStart || nearEnd;
+	}
+	onVirtualScroll = (data, eventPath = data.event.composedPath()) => {
+		if (typeof this.options.virtualScroll === "function" && this.options.virtualScroll(data) === false) return;
+		const { deltaX, deltaY, event } = data;
+		this.emitter.emit("virtual-scroll", {
+			deltaX,
+			deltaY,
+			event
+		});
+		if (event.ctrlKey) return;
+		if (event.lenisStopPropagation) return;
+		const isTouch = event.type.includes("touch");
+		const isWheel = event.type.includes("wheel");
+		const isKeyboard = event.type === "keydown";
+		if (isTouch && this.isIos) {
+			if (event.type === "touchstart") this._isDraggingSelection = this.isTouchOnSelectionHandle(event);
+			if (this._isDraggingSelection) {
+				if (event.type === "touchend") this._isDraggingSelection = false;
+				return;
+			}
+		}
+		this.isTouching = event.type === "touchstart" || event.type === "touchmove";
+		const isClickOrTap = deltaX === 0 && deltaY === 0;
+		if (this.options.syncTouch && isTouch && event.type === "touchstart" && isClickOrTap && !this.isStopped && !this.isLocked) {
+			this.internalReset();
+			return;
+		}
+		const isUnknownGesture = this.options.gestureOrientation === "vertical" && deltaY === 0 || this.options.gestureOrientation === "horizontal" && deltaX === 0;
+		const isSmoothNested = this.options.allowNestedScroll === "smooth";
+		if (isClickOrTap) return;
+		if (isUnknownGesture && !isSmoothNested) return;
+		const gestureOrientation = Math.abs(deltaX) >= Math.abs(deltaY) ? "horizontal" : "vertical";
+		if (this._adopter && gestureOrientation !== (this.isHorizontal ? "horizontal" : "vertical")) return;
+		const composedPath = eventPath.slice(0, eventPath.indexOf(this.rootElement));
+		const prevent = this.options.prevent;
+		const isPrevented = (node) => typeof prevent === "function" && prevent?.(node) || node.hasAttribute?.("data-lenis-prevent") || gestureOrientation === "vertical" && node.hasAttribute?.("data-lenis-prevent-vertical") || gestureOrientation === "horizontal" && node.hasAttribute?.("data-lenis-prevent-horizontal") || isTouch && node.hasAttribute?.("data-lenis-prevent-touch") || isWheel && node.hasAttribute?.("data-lenis-prevent-wheel") || isKeyboard && node.hasAttribute?.("data-lenis-prevent-keyboard");
+		const nestedNode = composedPath.find((node) => node instanceof HTMLElement && (isPrevented(node) || (this.options.allowNestedScroll || isKeyboard) && this.hasNestedScroll(node, {
+			deltaX,
+			deltaY
+		})));
+		if (nestedNode) {
+			if (isSmoothNested && (isWheel && this.options.smoothWheel || isTouch && this.options.syncTouch) && !composedPath.slice(composedPath.indexOf(nestedNode)).some((node) => node instanceof HTMLElement && isPrevented(node)) && this.isNestedAdoptable(nestedNode)) this.adoptNestedScroller(nestedNode, data);
+			return;
+		}
+		if (isUnknownGesture) return;
+		const isSmooth = this.options.syncTouch && isTouch || this.options.smoothWheel && isWheel || isKeyboard;
+		const isNativePan = !isSmooth && event.type === "touchmove" && !event.cancelable;
+		if (this.isStopped || this.isLocked && !isNativePan) {
+			if (event.cancelable) event.preventDefault();
+			return;
+		}
+		if (!isSmooth) {
+			this.isScrolling = "native";
+			this.isLocked = false;
+			this.animate.stop();
+			this.settleNativeScrollLater();
+			event.lenisStopPropagation = true;
+			return;
+		}
+		let delta = deltaY;
+		if (this.options.gestureOrientation === "both") delta = Math.abs(deltaY) > Math.abs(deltaX) ? deltaY : deltaX;
+		else if (this.options.gestureOrientation === "horizontal") delta = deltaX;
+		if (!this.options.overscroll || this.options.infinite || this.options.wrapper !== window && this.limit > 0 && (this.animatedScroll > 0 && this.animatedScroll < this.limit || this.animatedScroll === 0 && (this._adopter ? delta : deltaY) > 0 || this.animatedScroll === this.limit && (this._adopter ? delta : deltaY) < 0)) event.lenisStopPropagation = true;
+		if (event.cancelable) event.preventDefault();
+		const isSyncTouch = isTouch && this.options.syncTouch;
+		const hasTouchInertia = isTouch && event.type === "touchend";
+		if (hasTouchInertia) delta = Math.sign(delta) * Math.abs(this.velocity) ** this.options.touchInertiaExponent;
+		this.scrollTo(this.targetScroll + delta, {
+			programmatic: false,
+			...isSyncTouch ? { lerp: hasTouchInertia ? this.options.syncTouchLerp : 1 } : {
+				lerp: this.options.lerp,
+				duration: this.options.duration,
+				easing: this.options.easing
+			}
+		});
+	};
+	/**
+	* Force lenis to recalculate the dimensions
+	*/
+	resize() {
+		this.sweepNestedInstances();
+		this.dimensions.resize();
+		this.animatedScroll = this.targetScroll = this.actualScroll;
+		this.emit();
+	}
+	emit() {
+		this.emitter.emit("scroll", this);
+	}
+	onNativeScroll = () => {
+		if (this._resetVelocityTimeout !== null) {
+			clearTimeout(this._resetVelocityTimeout);
+			this._resetVelocityTimeout = null;
+		}
+		if (this._preventNextNativeScrollEvent) {
+			this._preventNextNativeScrollEvent = false;
+			return;
+		}
+		if (this.isScrolling === false || this.isScrolling === "native") {
+			const lastScroll = this.animatedScroll;
+			this.animatedScroll = this.targetScroll = this.actualScroll;
+			this.lastVelocity = this.velocity;
+			this.velocity = this.animatedScroll - lastScroll;
+			this.direction = Math.sign(this.animatedScroll - lastScroll);
+			if (!this.isStopped) this.isScrolling = "native";
+			this.emit();
+			this.settleNativeScrollLater();
+		}
+	};
+	/**
+	* End a native scroll 400ms after the last native scroll event or
+	* non-smoothed gesture
+	*/
+	settleNativeScrollLater() {
+		if (this._resetVelocityTimeout !== null) clearTimeout(this._resetVelocityTimeout);
+		this._resetVelocityTimeout = setTimeout(() => {
+			this._resetVelocityTimeout = null;
+			if (this.isScrolling === "smooth") return;
+			if (this.isScrolling === false && this.velocity === 0) return;
+			this.lastVelocity = this.velocity;
+			this.velocity = 0;
+			this.isScrolling = false;
+			this.emit();
+		}, 400);
+	}
+	internalReset() {
+		this.isLocked = false;
+		this.isScrolling = false;
+		this.animatedScroll = this.targetScroll = this.actualScroll;
+		this.lastVelocity = this.velocity = 0;
+		this.animate.stop();
+	}
+	/**
+	* Stop the current scroll animation where it is and sync Lenis to the page
+	*
+	* Call it before something else scrolls the page, like a client-side router
+	* on navigation, so Lenis doesn't carry on toward its previous target.
+	*/
+	reset() {
+		this.internalReset();
+		this.emit();
+	}
+	/**
+	* Start lenis scroll after it has been stopped
+	*/
+	start() {
+		if (!this.isStopped) return;
+		if (this.options.autoToggle) {
+			this.rootElement.style.removeProperty("overflow");
+			return;
+		}
+		this.internalStart();
+	}
+	internalStart() {
+		if (!this.isStopped) return;
+		this.internalReset();
+		this.isStopped = false;
+		this.emit();
+	}
+	/**
+	* Stop lenis scroll
+	*/
+	stop() {
+		if (this.isStopped) return;
+		if (this.options.autoToggle) {
+			this.rootElement.style.setProperty("overflow", "clip");
+			return;
+		}
+		this.internalStop();
+	}
+	internalStop() {
+		if (this.isStopped) return;
+		this.internalReset();
+		this.isStopped = true;
+		this.emit();
+	}
+	/**
+	* Block wheel and touch gestures until `unlock()`, like
+	* `scrollTo(target, { lock: true })` does for the length of its scroll
+	*
+	* Unlike `stop()`, the page stays scrollable: `scrollTo` and native scrolling
+	* (keyboard, scrollbar, a native touch pan already under way) still run.
+	*/
+	lock() {
+		this._isManuallyLocked = true;
+		this.updateClassName();
+	}
+	/**
+	* Release the lock
+	*/
+	unlock() {
+		this._isManuallyLocked = false;
+		this._isLocked = false;
+		this.updateClassName();
+	}
+	/**
+	* RequestAnimationFrame for lenis
+	*
+	* @param time The time in ms from an external clock like `requestAnimationFrame` or Tempus
+	*/
+	raf = (time) => {
+		const lastTime = this.time || time;
+		this.time = time;
+		this.animate.advance((time - lastTime) * .001);
+		if (this.nestedInstances.size > 0) {
+			for (const child of this.nestedInstances) {
+				child.time = lastTime;
+				child.raf(time);
+			}
+			if (++this._nestedSweepFrame >= 60) {
+				this._nestedSweepFrame = 0;
+				this.sweepNestedInstances();
+			}
+		}
+		if (this.options.autoRaf) this._rafId = this.isAnimating ? requestAnimationFrame(this.raf) : null;
+	};
+	/** Whether this instance or one it adopted has an animation running */
+	get isAnimating() {
+		if (this.animate.isRunning) return true;
+		for (const child of this.nestedInstances) if (child.isAnimating) return true;
+		return false;
+	}
+	/** Start the `autoRaf` loop if it is idle */
+	startRaf() {
+		if (this._adopter) return this._adopter.startRaf();
+		if (!this.options.autoRaf || this._rafId !== null) return;
+		this._rafId = requestAnimationFrame((time) => {
+			this.time = time - 1e3 / 60;
+			this.raf(time);
+		});
+	}
+	/**
+	* Scroll to a target value
+	*
+	* @param target The target value to scroll to
+	* @param options The options for the scroll
+	*
+	* @example
+	* lenis.scrollTo(100, {
+	*   offset: 100,
+	*   duration: 1,
+	*   easing: (t) => 1 - Math.cos((t * Math.PI) / 2),
+	*   lerp: 0.1,
+	*   onStart: () => {
+	*     console.log('onStart')
+	*   },
+	*   onComplete: () => {
+	*     console.log('onComplete')
+	*   },
+	* })
+	*/
+	scrollTo(_target, { offset = 0, immediate = false, lock = false, programmatic = true, lerp = programmatic ? this.options.lerp : void 0, duration = programmatic ? this.options.duration : void 0, easing = programmatic ? this.options.easing : void 0, onStart, onComplete, force = false, userData } = {}) {
+		if (this.prefersReducedMotion) {
+			if (programmatic) immediate = true;
+			else {
+				lerp = 1;
+				duration = void 0;
+				easing = void 0;
+			}
+		}
+		if ((this.isStopped || this._isLocked) && !force) return;
+		let target = _target;
+		let adjustedOffset = offset;
+		if (typeof target === "string" && [
+			"top",
+			"left",
+			"start",
+			"#"
+		].includes(target)) target = 0;
+		else if (typeof target === "string" && [
+			"bottom",
+			"right",
+			"end"
+		].includes(target)) target = this.limit;
+		else {
+			let node = null;
+			if (typeof target === "string") {
+				node = target.startsWith("#") ? document.getElementById(target.slice(1)) : document.querySelector(target);
+				if (!node) {
+					if (target === "#top") target = 0;
+					else console.warn("Lenis: Target not found", target);
+				}
+			} else if (target instanceof Element) node = target;
+			if (node) {
+				if (this.options.wrapper !== window) {
+					const wrapperRect = this.rootElement.getBoundingClientRect();
+					adjustedOffset -= this.isHorizontal ? wrapperRect.left : wrapperRect.top;
+				}
+				const rect = node.getBoundingClientRect();
+				const targetStyle = getComputedStyle(node);
+				const scrollMargin = this.isHorizontal ? Number.parseFloat(targetStyle.scrollMarginLeft) : Number.parseFloat(targetStyle.scrollMarginTop);
+				const containerStyle = getComputedStyle(this.rootElement);
+				const scrollPadding = this.isHorizontal ? Number.parseFloat(containerStyle.scrollPaddingLeft) : Number.parseFloat(containerStyle.scrollPaddingTop);
+				target = (this.isHorizontal ? rect.left : rect.top) + this.animatedScroll - (Number.isNaN(scrollMargin) ? 0 : scrollMargin) - (Number.isNaN(scrollPadding) ? 0 : scrollPadding);
+			}
+		}
+		if (typeof target !== "number") return;
+		target += adjustedOffset;
+		if (this.options.infinite) {
+			if (programmatic) {
+				this.targetScroll = this.animatedScroll = this.scroll;
+				const distance = target - this.animatedScroll;
+				if (distance > this.limit / 2) target -= this.limit;
+				else if (distance < -this.limit / 2) target += this.limit;
+			}
+		} else target = clamp(0, target, this.limit);
+		if (target === this.targetScroll) {
+			onStart?.(this);
+			onComplete?.(this);
+			return;
+		}
+		this.userData = userData ?? {};
+		if (immediate) {
+			this.animatedScroll = this.targetScroll = target;
+			this.setScroll(this.scroll);
+			this.internalReset();
+			this.preventNextNativeScrollEvent();
+			this.emit();
+			onComplete?.(this);
+			this.userData = {};
+			requestAnimationFrame(() => {
+				this.dispatchScrollendEvent();
+			});
+			return;
+		}
+		if (!programmatic) this.targetScroll = target;
+		if (typeof duration === "number" && typeof easing !== "function") easing = defaultEasing;
+		else if (typeof easing === "function" && typeof duration !== "number") duration = 1;
+		this.animate.fromTo(this.animatedScroll, target, {
+			duration,
+			easing,
+			lerp,
+			onStart: () => {
+				if (lock) this.isLocked = true;
+				this.isScrolling = "smooth";
+				onStart?.(this);
+			},
+			onUpdate: (value, completed) => {
+				this.isScrolling = "smooth";
+				this.lastVelocity = this.velocity;
+				this.velocity = value - this.animatedScroll;
+				this.direction = Math.sign(this.velocity);
+				this.animatedScroll = value;
+				this.setScroll(this.scroll);
+				if (programmatic) this.targetScroll = value;
+				if (!completed) this.emit();
+				if (completed) {
+					this.internalReset();
+					this.emit();
+					onComplete?.(this);
+					this.userData = {};
+					requestAnimationFrame(() => {
+						this.dispatchScrollendEvent();
+					});
+					this.preventNextNativeScrollEvent();
+				}
+			}
+		});
+		this.startRaf();
+	}
+	preventNextNativeScrollEvent() {
+		this._preventNextNativeScrollEvent = true;
+		requestAnimationFrame(() => {
+			this._preventNextNativeScrollEvent = false;
+		});
+	}
+	/**
+	* Destroy adopted instances whose element left the DOM. `destroy` cascades,
+	* so the adopted instances of an unmounted subtree go with it.
+	*/
+	sweepNestedInstances() {
+		for (const child of this.nestedInstances) if (!child.rootElement.isConnected) {
+			this.nestedInstances.delete(child);
+			child.destroy();
+		}
+	}
+	/** Whether a nested scroller can be adopted by `allowNestedScroll: 'smooth'` */
+	isNestedAdoptable(element) {
+		if (instancesRegistry.has(element)) return false;
+		if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || element.isContentEditable) return false;
+		return true;
+	}
+	/**
+	* `allowNestedScroll: 'smooth'`: mount a Lenis instance on the nested scroller
+	* the user just scrolled, with this instance's config (including
+	* `allowNestedScroll`, so it recurses), and hand it the in-flight gesture.
+	* The child is advanced by this instance's raf and destroyed with it.
+	*/
+	adoptNestedScroller(element, data) {
+		const style = getComputedStyle(element);
+		const isScrollableX = [
+			"auto",
+			"overlay",
+			"scroll"
+		].includes(style.overflowX) && element.scrollWidth > element.clientWidth;
+		const isScrollableY = [
+			"auto",
+			"overlay",
+			"scroll"
+		].includes(style.overflowY) && element.scrollHeight > element.clientHeight;
+		const orientation = isScrollableX && !isScrollableY ? "horizontal" : "vertical";
+		const isPageHorizontal = window.lenis?.horizontal;
+		const child = new Lenis({
+			wrapper: element,
+			content: element.firstElementChild ?? element,
+			eventsTarget: element,
+			orientation,
+			gestureOrientation: orientation,
+			smoothWheel: this.options.smoothWheel,
+			syncTouch: this.options.syncTouch,
+			syncTouchLerp: this.options.syncTouchLerp,
+			touchInertiaExponent: this.options.touchInertiaExponent,
+			duration: this.options.duration,
+			easing: this.options.easing,
+			lerp: this.options.lerp,
+			touchMultiplier: this.options.touchMultiplier,
+			wheelMultiplier: this.options.wheelMultiplier,
+			autoResize: this.options.autoResize,
+			prevent: this.options.prevent,
+			overscroll: this.options.overscroll,
+			allowNestedScroll: this.options.allowNestedScroll,
+			naiveDimensions: this.options.naiveDimensions,
+			respectReducedMotion: this.options.respectReducedMotion,
+			smoothKeyboard: this.options.smoothKeyboard,
+			infinite: false,
+			anchors: false,
+			autoToggle: false,
+			stopInertiaOnNavigate: false,
+			autoRaf: false
+		});
+		child._adopter = this;
+		if (window.lenis) window.lenis.horizontal = isPageHorizontal;
+		this.nestedInstances.add(child);
+		if (data.event.type.includes("touch")) {
+			child.virtualScroll.touchStart.x = this.virtualScroll.touchStart.x;
+			child.virtualScroll.touchStart.y = this.virtualScroll.touchStart.y;
+			child.virtualScroll.lastDelta.x = this.virtualScroll.lastDelta.x;
+			child.virtualScroll.lastDelta.y = this.virtualScroll.lastDelta.y;
+		}
+		child.onVirtualScroll(data);
+	}
+	hasNestedScroll(node, { deltaX, deltaY }) {
+		const time = Date.now();
+		if (!node._lenis) node._lenis = {};
+		const cache = node._lenis;
+		let hasOverflowX;
+		let hasOverflowY;
+		let isScrollableX;
+		let isScrollableY;
+		let hasOverscrollBehaviorX;
+		let hasOverscrollBehaviorY;
+		let scrollWidth;
+		let scrollHeight;
+		let clientWidth;
+		let clientHeight;
+		if (time - (cache.time ?? 0) > 2e3) {
+			cache.time = Date.now();
+			const computedStyle = window.getComputedStyle(node);
+			cache.computedStyle = computedStyle;
+			hasOverflowX = [
+				"auto",
+				"overlay",
+				"scroll"
+			].includes(computedStyle.overflowX);
+			hasOverflowY = [
+				"auto",
+				"overlay",
+				"scroll"
+			].includes(computedStyle.overflowY);
+			hasOverscrollBehaviorX = ["auto"].includes(computedStyle.overscrollBehaviorX);
+			hasOverscrollBehaviorY = ["auto"].includes(computedStyle.overscrollBehaviorY);
+			cache.hasOverflowX = hasOverflowX;
+			cache.hasOverflowY = hasOverflowY;
+			if (!(hasOverflowX || hasOverflowY)) return false;
+			scrollWidth = node.scrollWidth;
+			scrollHeight = node.scrollHeight;
+			clientWidth = node.clientWidth;
+			clientHeight = node.clientHeight;
+			isScrollableX = scrollWidth > clientWidth;
+			isScrollableY = scrollHeight > clientHeight;
+			cache.isScrollableX = isScrollableX;
+			cache.isScrollableY = isScrollableY;
+			cache.scrollWidth = scrollWidth;
+			cache.scrollHeight = scrollHeight;
+			cache.clientWidth = clientWidth;
+			cache.clientHeight = clientHeight;
+			cache.hasOverscrollBehaviorX = hasOverscrollBehaviorX;
+			cache.hasOverscrollBehaviorY = hasOverscrollBehaviorY;
+		} else {
+			isScrollableX = cache.isScrollableX;
+			isScrollableY = cache.isScrollableY;
+			hasOverflowX = cache.hasOverflowX;
+			hasOverflowY = cache.hasOverflowY;
+			scrollWidth = cache.scrollWidth;
+			scrollHeight = cache.scrollHeight;
+			clientWidth = cache.clientWidth;
+			clientHeight = cache.clientHeight;
+			hasOverscrollBehaviorX = cache.hasOverscrollBehaviorX;
+			hasOverscrollBehaviorY = cache.hasOverscrollBehaviorY;
+		}
+		if (!(hasOverflowX && isScrollableX || hasOverflowY && isScrollableY)) return false;
+		const orientation = Math.abs(deltaX) >= Math.abs(deltaY) ? "horizontal" : "vertical";
+		let scroll;
+		let maxScroll;
+		let delta;
+		let hasOverflow;
+		let isScrollable;
+		let hasOverscrollBehavior;
+		if (orientation === "horizontal") {
+			scroll = Math.round(node.scrollLeft);
+			maxScroll = scrollWidth - clientWidth;
+			delta = deltaX;
+			hasOverflow = hasOverflowX;
+			isScrollable = isScrollableX;
+			hasOverscrollBehavior = hasOverscrollBehaviorX;
+		} else if (orientation === "vertical") {
+			scroll = Math.round(node.scrollTop);
+			maxScroll = scrollHeight - clientHeight;
+			delta = deltaY;
+			hasOverflow = hasOverflowY;
+			isScrollable = isScrollableY;
+			hasOverscrollBehavior = hasOverscrollBehaviorY;
+		} else return false;
+		if (!hasOverscrollBehavior && (scroll >= maxScroll || scroll <= 0)) return true;
+		return (delta > 0 ? scroll < maxScroll : scroll > 0) && hasOverflow && isScrollable;
+	}
+	/**
+	* The root element on which lenis is instanced
+	*/
+	get rootElement() {
+		return this.options.wrapper === window ? document.documentElement : this.options.wrapper;
+	}
+	/**
+	* The limit which is the maximum scroll value
+	*/
+	get limit() {
+		if (this.options.naiveDimensions) {
+			if (this.isHorizontal) return this.rootElement.scrollWidth - this.rootElement.clientWidth;
+			return this.rootElement.scrollHeight - this.rootElement.clientHeight;
+		}
+		return this.dimensions.limit[this.isHorizontal ? "x" : "y"];
+	}
+	/**
+	* Whether or not the scroll is horizontal
+	*/
+	get isHorizontal() {
+		return this.options.orientation === "horizontal";
+	}
+	/**
+	* The actual scroll value
+	*/
+	get actualScroll() {
+		const wrapper = this.options.wrapper;
+		return this.isHorizontal ? wrapper.scrollX ?? wrapper.scrollLeft : wrapper.scrollY ?? wrapper.scrollTop;
+	}
+	/**
+	* The current scroll value
+	*/
+	get scroll() {
+		return this.options.infinite ? modulo(this.animatedScroll, this.limit) : this.animatedScroll;
+	}
+	/**
+	* The progress of the scroll relative to the limit
+	*/
+	get progress() {
+		return this.limit === 0 ? 1 : this.scroll / this.limit;
+	}
+	/**
+	* Current scroll state
+	*/
+	get isScrolling() {
+		return this._isScrolling;
+	}
+	set isScrolling(value) {
+		if (this._isScrolling !== value) {
+			this._isScrolling = value;
+			this.updateClassName();
+		}
+	}
+	/**
+	* Check if lenis is stopped
+	*/
+	get isStopped() {
+		return this._isStopped;
+	}
+	set isStopped(value) {
+		if (this._isStopped !== value) {
+			this._isStopped = value;
+			this.updateClassName();
+		}
+	}
+	/**
+	* Check if lenis is locked
+	*/
+	get isLocked() {
+		return this._isLocked || this._isManuallyLocked;
+	}
+	set isLocked(value) {
+		if (this._isLocked !== value) {
+			this._isLocked = value;
+			this.updateClassName();
+		}
+	}
+	/**
+	* Check if lenis is smooth scrolling
+	*/
+	get isSmooth() {
+		return this.isScrolling === "smooth";
+	}
+	/**
+	* Whether the user prefers reduced motion and lenis is honoring it (see `respectReducedMotion` option)
+	*/
+	get prefersReducedMotion() {
+		return this.options.respectReducedMotion && this.reducedMotionMediaQuery.matches;
+	}
+	/**
+	* The class name applied to the wrapper element
+	*/
+	get className() {
+		let className = "lenis";
+		if (this.options.autoToggle) className += " lenis-autoToggle";
+		if (this.isStopped) className += " lenis-stopped";
+		if (this.isLocked) className += " lenis-locked";
+		if (this.isScrolling) className += " lenis-scrolling";
+		if (this.isScrolling === "smooth") className += " lenis-smooth";
+		return className;
+	}
+	updateClassName() {
+		this.cleanUpClassName();
+		this.className.split(" ").forEach((className) => {
+			this.rootElement.classList.add(className);
+		});
+	}
+	cleanUpClassName() {
+		for (const className of Array.from(this.rootElement.classList)) if (className === "lenis" || className.startsWith("lenis-")) this.rootElement.classList.remove(className);
+	}
+};
+// src/config/site.ts
+var import_react = require_react();
 var SITE_CONFIG = {
 	title: "Ojos Tristes Guía",
 	subtitle: "Un manual de sabiduría para mejorar la salud mental",
@@ -11214,54 +12555,42 @@ var require_react_jsx_runtime_production = /* @__PURE__ */ __commonJSMin(((expor
 	exports.jsx = jsxProd;
 	exports.jsxs = jsxProd;
 }));
-// node_modules/react/jsx-runtime.js
-var require_jsx_runtime = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = require_react_jsx_runtime_production();
-}));
 // src/components/LiquidMetalDownloadButton.tsx
-var import_react = require_react();
-var import_jsx_runtime = require_jsx_runtime();
+var import_jsx_runtime = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = require_react_jsx_runtime_production();
+})))();
 function LiquidMetalDownloadButton({ href, label }) {
 	const gradId = import_react.useId();
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("a", {
 		href,
-		className: "lm-pill group relative inline-flex max-w-full items-center gap-3.5 sm:gap-4 rounded-full p-[5px] pr-6 sm:p-[6px] sm:pr-8 no-underline transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70",
-		children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
-			className: "relative flex h-[54px] w-[54px] sm:h-[60px] sm:w-[60px] shrink-0 items-center justify-center rounded-full",
-			children: [
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "lm-bloom-spin pointer-events-none absolute -inset-[8px] rounded-full opacity-80 blur-[10px] transition-opacity duration-300 group-hover:opacity-100"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "pointer-events-none absolute inset-0 rounded-full bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "lm-ring-spin pointer-events-none absolute inset-[1px] rounded-full"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "lm-ring-counter pointer-events-none absolute inset-[1px] rounded-full"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "lm-striations pointer-events-none absolute inset-[1px] rounded-full opacity-65 mix-blend-overlay"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					"aria-hidden": "true",
-					className: "pointer-events-none absolute inset-[1px] rounded-full border border-white/25"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-					className: "lm-core-disc relative z-10 flex h-[43px] w-[43px] sm:h-[48px] sm:w-[48px] items-center justify-center rounded-full border border-black/75",
+		className: "lm-pill group relative inline-flex max-w-full items-center justify-center rounded-full p-[2.5px] no-underline transition-transform duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute -inset-[3px] overflow-hidden rounded-full opacity-55 blur-[14px] transition-opacity duration-300 group-hover:opacity-90",
+				children: /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "lm-bloom-spin absolute left-1/2 top-1/2 aspect-square w-[140%]" })
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute inset-0 overflow-hidden rounded-full bg-[#050507]",
+				children: [
+					/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "lm-ring-spin absolute left-1/2 top-1/2 aspect-square w-[140%]" }),
+					/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "lm-ring-counter absolute left-1/2 top-1/2 aspect-square w-[140%]" }),
+					/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "lm-striations absolute inset-0 opacity-45 mix-blend-overlay" }),
+					/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "absolute inset-0 rounded-full border border-white/20" })
+				]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+				className: "lm-pill-inner relative z-10 inline-flex items-center gap-3 sm:gap-3.5 rounded-full py-[10px] pl-[11px] pr-6 sm:py-[11px] sm:pl-[12px] sm:pr-8",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+					className: "lm-icon-medallion flex h-[38px] w-[38px] sm:h-[42px] sm:w-[42px] shrink-0 items-center justify-center rounded-full border border-white/12 transition-colors duration-200 group-hover:border-white/25",
 					children: /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
-						width: "24",
-						height: "24",
+						width: "20",
+						height: "20",
 						viewBox: "0 0 24 24",
 						fill: "none",
 						"aria-hidden": "true",
-						className: "transition-transform duration-200 ease-out group-hover:translate-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]",
+						className: "transition-transform duration-200 ease-out group-hover:translate-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx("defs", { children: /* @__PURE__ */ import_jsx_runtime.jsxs("linearGradient", {
 							id: gradId,
 							x1: "0",
@@ -11274,7 +12603,7 @@ function LiquidMetalDownloadButton({ href, label }) {
 									stopColor: "#ffffff"
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-									offset: "48%",
+									offset: "50%",
 									stopColor: "#e4e4e7"
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
@@ -11287,12 +12616,12 @@ function LiquidMetalDownloadButton({ href, label }) {
 							fill: `url(#${gradId})`
 						})]
 					})
-				})
-			]
-		}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
-			className: "relative z-10 font-sans text-[0.95rem] sm:text-[1.08rem] font-medium tracking-[-0.01em] text-white/95 transition-colors duration-200 group-hover:text-white",
-			children: label
-		})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+					className: "whitespace-nowrap font-sans text-[0.95rem] sm:text-[1.06rem] font-medium tracking-[0.005em] text-white/95 transition-colors duration-200 group-hover:text-white",
+					children: label
+				})]
+			})
+		]
 	});
 }
 // src/components/DownloadSection.tsx
@@ -11517,28 +12846,67 @@ function Hero() {
 		ro.observe(header);
 		ro.observe(cta);
 		window.addEventListener("resize", measure);
+		window.addEventListener("orientationchange", measure);
 		return () => {
 			ro.disconnect();
 			window.removeEventListener("resize", measure);
+			window.removeEventListener("orientationchange", measure);
 		};
 	}, []);
+	const effectiveBeamHeight = beam ? Math.max(beam.height, 48) : 48;
+	const svgHeight = Math.max(effectiveBeamHeight + 28, 96);
+	const topCurveEnd = Math.min(svgHeight * .34, 62);
+	const bottomCurveStart = Math.max(svgHeight - Math.min(svgHeight * .38, 78), topCurveEnd + 10);
+	const outerPath = `
+    M 205 0
+    C 242 26, 260 ${topCurveEnd * .72}, 260 ${topCurveEnd}
+    L 260 ${bottomCurveStart}
+    C 260 ${svgHeight - 16}, 216 ${svgHeight - 3}, 30 ${svgHeight}
+    L 550 ${svgHeight}
+    C 364 ${svgHeight - 3}, 320 ${svgHeight - 16}, 320 ${bottomCurveStart}
+    L 320 ${topCurveEnd}
+    C 320 ${topCurveEnd * .72}, 338 26, 375 0
+    Z
+  `;
+	const innerPath = `
+    M 232 0
+    C 258 24, 272 ${topCurveEnd * .76}, 272 ${topCurveEnd}
+    L 272 ${bottomCurveStart}
+    C 272 ${svgHeight - 12}, 240 ${svgHeight - 2}, 115 ${svgHeight}
+    L 465 ${svgHeight}
+    C 340 ${svgHeight - 2}, 308 ${svgHeight - 12}, 308 ${bottomCurveStart}
+    L 308 ${topCurveEnd}
+    C 308 ${topCurveEnd * .76}, 322 24, 348 0
+    Z
+  `;
+	const bridgePath = `
+    M 244 0
+    C 266 22, 276 ${topCurveEnd * .78}, 276 ${topCurveEnd}
+    L 276 ${bottomCurveStart + 8}
+    C 276 ${svgHeight - 8}, 256 ${svgHeight - 1}, 180 ${svgHeight}
+    L 400 ${svgHeight}
+    C 324 ${svgHeight - 1}, 304 ${svgHeight - 8}, 304 ${bottomCurveStart + 8}
+    L 304 ${topCurveEnd}
+    C 304 ${topCurveEnd * .78}, 314 22, 336 0
+    Z
+  `;
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("header", {
 		ref: headerRef,
-		className: "relative flex min-h-[100svh] sm:min-h-[92vh] flex-col items-center justify-center overflow-hidden border-b border-[#8b000d]/55 bg-bg px-[22px] pt-[46px] pb-[42px] sm:px-5 sm:pt-[72px] sm:pb-16 text-center [@media(max-width:640px)_and_(max-height:700px)]:py-6",
+		className: "relative flex min-h-[100svh] sm:min-h-[92vh] flex-col items-center justify-center overflow-hidden border-b border-[#8b000d]/55 bg-bg px-[22px] pt-[48px] pb-[96px] sm:px-5 sm:pt-[72px] sm:pb-[104px] text-center [@media(max-width:640px)_and_(max-height:700px)]:pt-6 [@media(max-width:640px)_and_(max-height:700px)]:pb-[76px]",
 		children: [
-			beam && beam.height > 28 && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			beam && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				"aria-hidden": "true",
-				className: "hero-beam-pulse pointer-events-none absolute inset-0 hidden sm:block",
+				className: "hero-beam-pulse pointer-events-none absolute inset-0",
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "absolute bottom-[-60px] h-[165px] w-[820px] max-w-[110vw] -translate-x-1/2 rounded-full blur-[38px]",
+						className: "absolute bottom-[-60px] h-[165px] w-[min(820px,135vw)] -translate-x-1/2 rounded-full blur-[38px]",
 						style: {
 							left: `${beam.x}px`,
 							background: "radial-gradient(ellipse at center, rgba(229, 9, 20, 0.72) 0%, rgba(168, 0, 16, 0.5) 36%, rgba(105, 0, 10, 0.22) 64%, transparent 82%)"
 						}
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "hero-beam-dots absolute bottom-0 h-[150px] w-[560px] -translate-x-1/2",
+						className: "hero-beam-dots absolute bottom-0 h-[150px] w-[min(560px,105vw)] -translate-x-1/2",
 						style: { left: `${beam.x}px` }
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
@@ -11546,147 +12914,110 @@ function Hero() {
 						style: {
 							left: `${beam.x}px`,
 							top: `${beam.top - 26}px`,
-							width: "580px",
-							height: `${beam.height + 28}px`
+							width: "min(580px, 118vw)",
+							height: `${effectiveBeamHeight + 28}px`
 						},
-						viewBox: `0 0 580 ${Math.max(beam.height + 28, 96)}`,
+						viewBox: `0 0 580 ${svgHeight}`,
 						preserveAspectRatio: "none",
 						fill: "none",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("defs", { children: [
-							/* @__PURE__ */ import_jsx_runtime.jsxs("linearGradient", {
-								id: "otBeamOuter",
-								x1: "0",
-								y1: "0",
-								x2: "0",
-								y2: "1",
-								children: [
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "0%",
-										stopColor: "#c40010",
-										stopOpacity: "0.95"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "40%",
-										stopColor: "#a80010",
-										stopOpacity: "0.88"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "78%",
-										stopColor: "#cc0014",
-										stopOpacity: "0.92"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "100%",
-										stopColor: "#e50914",
-										stopOpacity: "1"
-									})
-								]
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("linearGradient", {
-								id: "otBeamCore",
-								x1: "0",
-								y1: "0",
-								x2: "0",
-								y2: "1",
-								children: [
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "0%",
-										stopColor: "#d90416",
-										stopOpacity: "1"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "50%",
-										stopColor: "#c80012",
-										stopOpacity: "0.96"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-										offset: "100%",
-										stopColor: "#ff1420",
-										stopOpacity: "1"
-									})
-								]
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("filter", {
-								id: "otSoftBlur",
-								x: "-40%",
-								y: "-20%",
-								width: "180%",
-								height: "140%",
-								children: /* @__PURE__ */ import_jsx_runtime.jsx("feGaussianBlur", { stdDeviation: "13" })
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("filter", {
-								id: "otTightBlur",
-								x: "-30%",
-								y: "-15%",
-								width: "160%",
-								height: "130%",
-								children: /* @__PURE__ */ import_jsx_runtime.jsx("feGaussianBlur", { stdDeviation: "4" })
-							})
-						] }), (() => {
-							const H = Math.max(beam.height + 28, 96);
-							const topCurveEnd = Math.min(H * .34, 62);
-							const bottomCurveStart = Math.max(H - Math.min(H * .38, 78), topCurveEnd + 10);
-							const outerPath = `
-                M 205 0
-                C 242 26, 260 ${topCurveEnd * .72}, 260 ${topCurveEnd}
-                L 260 ${bottomCurveStart}
-                C 260 ${H - 16}, 216 ${H - 3}, 30 ${H}
-                L 550 ${H}
-                C 364 ${H - 3}, 320 ${H - 16}, 320 ${bottomCurveStart}
-                L 320 ${topCurveEnd}
-                C 320 ${topCurveEnd * .72}, 338 26, 375 0
-                Z
-              `;
-							const innerPath = `
-                M 232 0
-                C 258 24, 272 ${topCurveEnd * .76}, 272 ${topCurveEnd}
-                L 272 ${bottomCurveStart}
-                C 272 ${H - 12}, 240 ${H - 2}, 115 ${H}
-                L 465 ${H}
-                C 340 ${H - 2}, 308 ${H - 12}, 308 ${bottomCurveStart}
-                L 308 ${topCurveEnd}
-                C 308 ${topCurveEnd * .76}, 322 24, 348 0
-                Z
-              `;
-							const bridgePath = `
-                M 244 0
-                C 266 22, 276 ${topCurveEnd * .78}, 276 ${topCurveEnd}
-                L 276 ${bottomCurveStart + 8}
-                C 276 ${H - 8}, 256 ${H - 1}, 180 ${H}
-                L 400 ${H}
-                C 324 ${H - 1}, 304 ${H - 8}, 304 ${bottomCurveStart + 8}
-                L 304 ${topCurveEnd}
-                C 304 ${topCurveEnd * .78}, 314 22, 336 0
-                Z
-              `;
-							return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-								/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-									d: outerPath,
-									fill: "url(#otBeamOuter)",
-									filter: "url(#otSoftBlur)"
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsxs("defs", { children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("linearGradient", {
+									id: "otBeamOuter",
+									x1: "0",
+									y1: "0",
+									x2: "0",
+									y2: "1",
+									children: [
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "0%",
+											stopColor: "#c40010",
+											stopOpacity: "0.95"
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "40%",
+											stopColor: "#a80010",
+											stopOpacity: "0.88"
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "78%",
+											stopColor: "#cc0014",
+											stopOpacity: "0.92"
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "100%",
+											stopColor: "#e50914",
+											stopOpacity: "1"
+										})
+									]
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-									d: innerPath,
-									fill: "url(#otBeamCore)",
-									filter: "url(#otTightBlur)"
+								/* @__PURE__ */ import_jsx_runtime.jsxs("linearGradient", {
+									id: "otBeamCore",
+									x1: "0",
+									y1: "0",
+									x2: "0",
+									y2: "1",
+									children: [
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "0%",
+											stopColor: "#d90416",
+											stopOpacity: "1"
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "50%",
+											stopColor: "#c80012",
+											stopOpacity: "0.96"
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
+											offset: "100%",
+											stopColor: "#ff1420",
+											stopOpacity: "1"
+										})
+									]
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-									d: bridgePath,
-									fill: "url(#otBeamCore)",
-									opacity: "0.92"
+								/* @__PURE__ */ import_jsx_runtime.jsx("filter", {
+									id: "otSoftBlur",
+									x: "-40%",
+									y: "-20%",
+									width: "180%",
+									height: "140%",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx("feGaussianBlur", { stdDeviation: "13" })
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("filter", {
+									id: "otTightBlur",
+									x: "-30%",
+									y: "-15%",
+									width: "160%",
+									height: "130%",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx("feGaussianBlur", { stdDeviation: "4" })
 								})
-							] });
-						})()]
+							] }),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								d: outerPath,
+								fill: "url(#otBeamOuter)",
+								filter: "url(#otSoftBlur)"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								d: innerPath,
+								fill: "url(#otBeamCore)",
+								filter: "url(#otTightBlur)"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("path", {
+								d: bridgePath,
+								fill: "url(#otBeamCore)",
+								opacity: "0.92"
+							})
+						]
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "absolute bottom-[-2px] h-[7px] w-[760px] max-w-[100vw] -translate-x-1/2 blur-[5px]",
+						className: "absolute bottom-[-2px] h-[7px] w-[min(760px,100vw)] -translate-x-1/2 blur-[5px]",
 						style: {
 							left: `${beam.x}px`,
 							background: "linear-gradient(90deg, transparent 0%, rgba(155,0,14,0.5) 18%, rgba(215,6,20,0.92) 42%, #e50914 50%, rgba(215,6,20,0.92) 58%, rgba(155,0,14,0.5) 82%, transparent 100%)"
 						}
 					}),
 					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "absolute bottom-0 h-[2px] w-[700px] max-w-[100vw] -translate-x-1/2",
+						className: "absolute bottom-0 h-[2px] w-[min(700px,100vw)] -translate-x-1/2",
 						style: {
 							left: `${beam.x}px`,
 							background: "linear-gradient(90deg, transparent 0%, rgba(140,0,12,0.45) 16%, rgba(220,8,20,0.95) 42%, #ff1420 50%, rgba(220,8,20,0.95) 58%, rgba(140,0,12,0.45) 84%, transparent 100%)"
@@ -11718,10 +13049,10 @@ function Hero() {
 				children: SITE_CONFIG.quote
 			}),
 			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-				className: "hero-actions relative z-10 mt-7 sm:mt-9 flex w-full max-w-[340px] sm:max-w-none flex-col items-stretch sm:items-center justify-center [@media(max-width:640px)_and_(max-height:700px)]:mt-4",
-				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("a", {
+				className: "relative z-10 mt-7 sm:mt-9 flex w-full justify-center [@media(max-width:640px)_and_(max-height:700px)]:mt-4",
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("a", {
 					ref: ctaRef,
-					className: "hero-cta-glow group relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-full border-0 px-8 py-[14px] sm:px-9 sm:py-[13px] text-center text-[0.95rem] font-semibold text-white no-underline transition duration-200 ease-out hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-bright",
+					className: "hero-cta-glow group relative inline-flex items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full border-0 px-8 py-[14px] sm:px-9 sm:py-[13px] text-center text-[0.95rem] font-semibold text-white no-underline transition duration-200 ease-out hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-bright",
 					href: "#leer",
 					children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
 						className: "relative z-10",
@@ -11730,11 +13061,7 @@ function Hero() {
 						className: "relative z-10 h-4 w-4 stroke-[2.5] transition-transform duration-200 ease-out group-hover:translate-x-0.5",
 						"aria-hidden": "true"
 					})]
-				}), /* @__PURE__ */ import_jsx_runtime.jsx("a", {
-					className: "hero-download",
-					href: SITE_CONFIG.downloadUrl,
-					children: "Descargar PDF gratis"
-				})]
+				})
 			})
 		]
 	});
@@ -11774,9 +13101,11 @@ function findCurrentPage(pageTops, viewportMidY) {
 	return current;
 }
 // src/components/PdfReader.tsx
+var easeOutQuart$1 = (t) => 1 - Math.pow(1 - t, 4);
 function PdfReader() {
 	const viewportRef = import_react.useRef(null);
 	const pagesContainerRef = import_react.useRef(null);
+	const lenisRef = import_react.useRef(null);
 	const [statusMessage, setStatusMessage] = import_react.useState("Cargando el libro…");
 	const [pageNow, setPageNow] = import_react.useState(1);
 	const [pageTotal, setPageTotal] = import_react.useState(null);
@@ -11853,6 +13182,7 @@ function PdfReader() {
 			p.canvas.style.width = `${cssWidth}px`;
 			p.canvas.style.height = `${cssHeight}px`;
 		});
+		lenisRef.current?.resize();
 		return true;
 	}, []);
 	const updateScrollUI = import_react.useCallback(() => {
@@ -11868,8 +13198,20 @@ function PdfReader() {
 	const scrollByPage = import_react.useCallback((dir) => {
 		const viewport = viewportRef.current;
 		if (!viewport) return;
+		const step = viewport.clientHeight * .85;
+		const lenis = lenisRef.current;
+		if (lenis) {
+			const maxScroll = Math.max(viewport.scrollHeight - viewport.clientHeight, 0);
+			const base = lenis.isScrolling ? lenis.targetScroll : lenis.scroll;
+			const target = Math.min(Math.max(base + dir * step, 0), maxScroll);
+			lenis.scrollTo(target, {
+				duration: .85,
+				easing: easeOutQuart$1
+			});
+			return;
+		}
 		viewport.scrollBy({
-			top: dir * viewport.clientHeight * .85,
+			top: dir * step,
 			behavior: "smooth"
 		});
 	}, []);
@@ -11881,6 +13223,7 @@ function PdfReader() {
 		lastLayoutWidthRef.current = -1;
 		requestAnimationFrame(() => {
 			if (layout()) renderVisible();
+			lenisRef.current?.resize();
 			updateScrollUI();
 		});
 	}, [
@@ -11888,6 +13231,34 @@ function PdfReader() {
 		renderVisible,
 		updateScrollUI
 	]);
+	import_react.useEffect(() => {
+		const viewport = viewportRef.current;
+		const pagesContainer = pagesContainerRef.current;
+		if (!viewport || !pagesContainer) return;
+		const lenis = new Lenis({
+			wrapper: viewport,
+			content: pagesContainer,
+			autoRaf: true,
+			smoothWheel: true,
+			lerp: .085,
+			wheelMultiplier: .85,
+			syncTouch: true,
+			syncTouchLerp: .09,
+			touchInertiaExponent: 1.5,
+			touchMultiplier: 1.15,
+			orientation: "vertical",
+			gestureOrientation: "vertical",
+			overscroll: false,
+			respectReducedMotion: true
+		});
+		lenisRef.current = lenis;
+		lenis.on("scroll", updateScrollUI);
+		return () => {
+			lenis.off("scroll", updateScrollUI);
+			lenis.destroy();
+			lenisRef.current = null;
+		};
+	}, [updateScrollUI]);
 	import_react.useEffect(() => {
 		mountedRef.current = true;
 		const pagesContainer = pagesContainerRef.current;
@@ -11958,6 +13329,7 @@ function PdfReader() {
 			lastLayoutWidthRef.current = -1;
 			layout();
 			renderVisible();
+			lenisRef.current?.resize();
 			updateScrollUI();
 		}).catch(() => {
 			if (!cancelled) setStatusMessage("No se pudo cargar el libro. Intenta recargar la página.");
@@ -12039,6 +13411,7 @@ function PdfReader() {
 		id: "leer",
 		"aria-label": "Visor del libro",
 		"data-fullscreen": isFullscreen ? "true" : "false",
+		"data-lenis-prevent": isFullscreen ? "" : void 0,
 		className: isFullscreen ? "fixed inset-0 z-[1000] m-0 flex h-[100dvh] w-full max-w-none flex-col overflow-hidden bg-bg p-[10px_10px_8px] sm:p-4" : "py-[52px] sm:py-[76px]",
 		children: [
 			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -12109,7 +13482,8 @@ function PdfReader() {
 					ref: viewportRef,
 					onScroll: updateScrollUI,
 					"data-testid": "pdf-viewport",
-					className: `reader-viewport col-span-full row-start-1 min-w-0 flex-1 overflow-x-auto overflow-y-auto rounded-[12px] sm:rounded-[14px] border border-line bg-surface p-2 sm:p-4 ${isFullscreen ? "h-auto min-h-0" : "h-[68svh] sm:h-[82vh]"}`,
+					"data-lenis-prevent": "",
+					className: `reader-viewport col-span-full row-start-1 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-y-contain rounded-[12px] sm:rounded-[14px] border border-line bg-surface p-2 sm:p-4 ${isFullscreen ? "h-auto min-h-0" : "h-[68svh] sm:h-[82vh]"}`,
 					children: [statusMessage && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 						className: "px-2.5 py-[90px] text-center text-muted",
 						children: statusMessage
@@ -12119,7 +13493,7 @@ function PdfReader() {
 						className: "flex min-w-min flex-col items-center gap-5"
 					})]
 				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: `col-span-full row-start-2 grid grid-cols-2 gap-2.5 sm:flex sm:flex-col sm:gap-2.5 ${isFullscreen ? "sm:self-center" : "sm:self-center"}`,
+					className: "col-span-full row-start-2 grid grid-cols-2 gap-2.5 sm:flex sm:flex-col sm:gap-2.5 sm:self-center",
 					children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 						type: "button",
 						onClick: () => scrollByPage(-1),
@@ -12148,7 +13522,7 @@ function PdfReader() {
 			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 				className: "mt-[14px] h-1 overflow-hidden rounded-full bg-line",
 				children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-					className: "h-full bg-red-brand transition-[width] duration-250 ease-out",
+					className: "h-full bg-red-brand will-change-[width]",
 					style: { width: `${progress}%` }
 				})
 			}),
@@ -12200,7 +13574,24 @@ function SupportSection() {
 	});
 }
 // src/App.tsx
+var easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
 function App() {
+	import_react.useEffect(() => {
+		const lenis = new Lenis({
+			autoRaf: true,
+			lerp: .09,
+			wheelMultiplier: 1,
+			smoothWheel: true,
+			respectReducedMotion: true,
+			anchors: {
+				duration: 1.15,
+				easing: easeOutQuart
+			}
+		});
+		return () => {
+			lenis.destroy();
+		};
+	}, []);
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ import_jsx_runtime.jsx(Hero, {}),
 		/* @__PURE__ */ import_jsx_runtime.jsxs("main", {
